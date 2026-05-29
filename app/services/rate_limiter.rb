@@ -9,7 +9,7 @@
 # == Algorithm
 #
 # 1. Derive a bucket: +Time.current.to_i / window_seconds+
-# 2. Redis key: +rate_limit:<ip>:<bucket>+
+# 2. Redis key: +rate_limit:<namespace>:<ip>:<bucket>+
 # 3. +INCR+ the key; on first increment, +EXPIRE window_seconds+
 # 4. Allow while count <= limit; otherwise raise +RateLimitExceeded+
 #
@@ -34,10 +34,12 @@ class RateLimiter
 
   RateLimitExceeded = Class.new(StandardError)
 
-  def initialize(redis: RedisConnection.client, limit: DEFAULT_LIMIT, window_seconds: DEFAULT_WINDOW_SECONDS)
+  def initialize(redis: RedisConnection.client, limit: DEFAULT_LIMIT, window_seconds: DEFAULT_WINDOW_SECONDS,
+                 namespace: "default")
     @redis = redis
     @limit = limit
     @window_seconds = window_seconds
+    @namespace = namespace
   end
 
   def check!(ip_address)
@@ -69,6 +71,6 @@ class RateLimiter
 
   def bucket_key(ip_address)
     bucket = Time.current.to_i / @window_seconds
-    "#{KEY_PREFIX}:#{ip_address}:#{bucket}"
+    "#{KEY_PREFIX}:#{@namespace}:#{ip_address}:#{bucket}"
   end
 end

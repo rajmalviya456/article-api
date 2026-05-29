@@ -125,6 +125,12 @@ Implemented in `ApplicationController` without Rack Attack or similar libraries.
 class Api::V1::FeedController < ApplicationController
   rate_limit max_requests: 30, window_seconds: 60, only: [:index]
 end
+
+# Multiple rules on one controller (separate counters per rule):
+class Api::V1::ArticlesController < ApplicationController
+  rate_limit max_requests: 30, window_seconds: 60,  only: [:index]
+  rate_limit max_requests: 5,  window_seconds: 300, only: [:create]
+end
 ```
 
 | Option | Purpose |

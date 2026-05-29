@@ -26,9 +26,10 @@ RSpec.describe ApplicationController, type: :controller do
   end
 
   describe ".rate_limit" do
-    it "stores max_requests and window_seconds on the controller class" do
-      expect(controller.class.rate_limit_max_requests).to eq(5)
-      expect(controller.class.rate_limit_window_seconds).to eq(60)
+    it "stores rules on the controller class" do
+      expect(controller.class.rate_limit_rules).to contain_exactly(
+        hash_including(max_requests: 5, window_seconds: 60, only: [ :index ], except: [])
+      )
     end
 
     it "enforces rate limits only on listed actions" do
@@ -52,10 +53,58 @@ RSpec.describe ApplicationController, type: :controller do
       expect(response.headers["Retry-After"]).to eq("42")
     end
 
-    it "builds the limiter with controller-specific settings" do
+    it "builds the limiter with the matching rule settings" do
       get :index
 
-      expect(RateLimiter).to have_received(:new).with(limit: 5, window_seconds: 60)
+      expect(RateLimiter).to have_received(:new).with(
+        hash_including(limit: 5, window_seconds: 60, namespace: "5:60:index:")
+      )
+    end
+  end
+
+  describe "multiple rate_limit declarations" do
+    controller(described_class) do
+      rate_limit max_requests: 30, window_seconds: 60, only: [ :index ]
+      rate_limit max_requests: 5, window_seconds: 300, only: [ :create ]
+
+      def index
+        render json: { action: "index" }
+      end
+
+      def create
+        render json: { action: "create" }
+      end
+    end
+
+    let(:index_limiter) { instance_double(RateLimiter, check!: nil, retry_after_seconds: 10) }
+    let(:create_limiter) { instance_double(RateLimiter, check!: nil, retry_after_seconds: 20) }
+
+    before do
+      routes.draw do
+        get "index" => "anonymous#index"
+        post "create" => "anonymous#create"
+      end
+
+      allow(RateLimiter).to receive(:new)
+        .with(hash_including(limit: 30, window_seconds: 60))
+        .and_return(index_limiter)
+      allow(RateLimiter).to receive(:new)
+        .with(hash_including(limit: 5, window_seconds: 300))
+        .and_return(create_limiter)
+    end
+
+    it "applies the index rule to index" do
+      get :index
+
+      expect(index_limiter).to have_received(:check!)
+      expect(create_limiter).not_to have_received(:check!)
+    end
+
+    it "applies the create rule to create" do
+      post :create
+
+      expect(create_limiter).to have_received(:check!)
+      expect(index_limiter).not_to have_received(:check!)
     end
   end
 end
