@@ -53,5 +53,5 @@ group :development, :test do
 end
 
 group :test do
-  gem "mock_redis", "~> 0.50"
+  gem "mock_redis", "~> 0.55"
 end
